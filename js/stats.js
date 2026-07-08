@@ -50,26 +50,59 @@ export function renderStats() {
     const now = new Date();
     const earliestDate = dates.length > 0 ? new Date(dates[0]) : now;
 
-    let totalMalas = 0, totalCount = 0, currentStreak = 0, bestStreak = 0, tempStreak = 0;
+    let totalMalas = 0, totalCount = 0, currentStreak = 0, bestStreak = 0;
 
-    // 3. Lifetime Logic
+    // 3. Lifetime Logic & Streaks
+    // First, safely count the lifetime totals (ignoring gaps)
     dates.forEach(d => {
         const dayData = combinedData[d][statMode];
         if (!dayData) return;
         totalMalas += dayData.malas || 0;
         totalCount += dayData.total || 0;
+    });
 
-        if (dayData.total > 0) {
+    // To calculate streaks, we MUST walk through the real calendar day-by-day
+    let walkDate = new Date(earliestDate);
+    walkDate.setHours(0,0,0,0);
+    const todayDate = new Date();
+    todayDate.setHours(0,0,0,0);
+    
+    let tempStreak = 0;
+
+    // Walk forward to find the Best Streak (All Time)
+    while (walkDate <= todayDate) {
+        const dateStr = walkDate.toDateString();
+        const dayData = combinedData[dateStr]?.[statMode];
+
+        if (dayData && dayData.total > 0) {
             tempStreak++;
             if (tempStreak > bestStreak) bestStreak = tempStreak;
         } else {
-            tempStreak = 0;
+            tempStreak = 0; // Streak broken on a missing or 0-count calendar day
         }
-    });
+        walkDate.setDate(walkDate.getDate() + 1); // Move forward 1 day
+    }
 
-    for (let i = dates.length - 1; i >= 0; i--) {
-        if (combinedData[dates[i]][statMode] && combinedData[dates[i]][statMode].total > 0) currentStreak++;
-        else break;
+    // Walk backward to find the Current Streak
+    let backDate = new Date();
+    backDate.setHours(0,0,0,0);
+    let checkedToday = false;
+
+    while (true) {
+        const dateStr = backDate.toDateString();
+        const dayData = combinedData[dateStr]?.[statMode];
+
+        if (dayData && dayData.total > 0) {
+            currentStreak++;
+        } else {
+            // If we find a 0, the streak is broken...
+            // UNLESS it is today, meaning you just haven't chanted YET today.
+            if (checkedToday) {
+                break; 
+            }
+        }
+        checkedToday = true;
+        backDate.setDate(backDate.getDate() - 1); // Move backward 1 day
     }
 
     el.valTotalMalas.textContent = totalMalas.toLocaleString();
